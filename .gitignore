@@ -1,0 +1,6 @@
+wifi_settings.py
+.env
+*.log
+*.log.1
+__pycache__/
+*.pyc
