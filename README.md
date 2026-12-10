@@ -4,14 +4,16 @@ Biggz Sentinel is an ESP32-S3 monitor for a home lab. It watches for people ente
 
 ## Architecture
 
-| Component | What it monitors |
+| Component | What it does |
 |---|---|
+| ESP32-S3 microcontroller | Reads the sensors, manages alerts, hosts the local dashboard and logs events to flash. |
+| ILI9341 TFT screen | Shows live sensor readings, door status, arm state and alerts on the device. |
 | LD2410D radar | Detects presence in the monitored area. |
 | HC-SR04 ultrasonic sensor | Measures distance from the returning echo. Changes in that distance help detect someone moving through the sensor's beam near the entry. |
 | Reed switch and magnet | Detect whether the door is open or closed. The prototype uses a 3D-printed sliding door. |
 | DHT11 | Monitors temperature and relative humidity around the equipment. The firmware flags temperatures at or above `HIGH_TEMP_F` and displays humidity so you can spot spikes. |
 
-The ESP32 hosts the dashboard on the local network and records events in flash. The Telegram bridge polls the ESP32 over the LAN and connects to Telegram over HTTPS. Keep the ESP32 on the private LAN with no port forwarding. A phone can receive Telegram messages over cellular data while the Telegram bridge is online.
+The Telegram bridge polls the ESP32 over the LAN and connects to Telegram over HTTPS. Keep the ESP32 on the private LAN with no port forwarding. A phone can receive Telegram messages over cellular data while the Telegram bridge is online.
 
 ### Door status and Telegram alerts
 
