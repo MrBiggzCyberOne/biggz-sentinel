@@ -9,6 +9,21 @@ Biggz Sentinel is a project for monitoring a home lab. It monitors activity and 
 - The laptop polls the ESP32 on the LAN and makes outbound HTTPS requests to Telegram. The phone can use its cellular connection. Leave the ESP32 on the private LAN with no port forwarding.
 - The ESP32 appends sensor, network, and alert events to its own flash.
 
+### Door status and Telegram alerts
+
+~~~mermaid
+flowchart TB
+  Reed["Sliding-door reed switch"] -->|"Open or closed"| ESP["ESP32-S3"]
+  ESP -->|"Door state"| TFT["On-device TFT"]
+  ESP -->|"Door state over the LAN"| Dashboard["Browser dashboard"]
+  ESP -->|"Append events"| Log["Flash log"]
+  ESP -->|"Alert events polled over the LAN"| Bridge["Laptop Python bridge"]
+  Bridge -->|"HTTPS"| API["Telegram Bot API"]
+  API -->|"Door-open notification"| Phone["Telegram app"]
+~~~
+
+Door status updates in both modes. Opening the door while armed can generate a door alert. The laptop bridge polls `/api/events` to forward that alert to Telegram.
+
 ## Hardware and wiring
 
 Reuse the tested bench wiring and power arrangements. Power the boards down before adding or switching leads.
@@ -27,19 +42,22 @@ Reuse the tested bench wiring and power arrangements. Power the boards down befo
 
 A 5 V ECHO output requires level shifting before GPIO 7. The baseline uses the working 3.3 V spare.
 
+### Wiring diagram
+
 ~~~mermaid
 flowchart TB
-  Radar["LD2410D OUT · GPIO 5"] --> ESP["ESP32-S3"]
-  ESP -->|"TRIG · GPIO 6"| US["HC-SR04"]
-  US -->|"ECHO · GPIO 7"| ESP
-  Climate["DHT11 · GPIO 2"] --> ESP
-  ESP -->|"SPI2 · 3/45/46/14/47/21"| TFT["ILI9341 TFT"]
-  Supply["Shared ground"] --- ESP
-  Supply --- Radar
-  Supply --- US
-  Supply --- Climate
-  Supply --- TFT
+  Radar["LD2410D radar (5 V)"] -->|"OUT · GPIO 5"| ESP["ESP32-S3"]
+  ESP -->|"TRIG · GPIO 6"| Ultrasonic["HC-SR04 ultrasonic (3.3 V)"]
+  Ultrasonic -->|"ECHO · GPIO 7"| ESP
+  Climate["DHT11 temperature and humidity"] -->|"DATA · GPIO 2 via P8"| ESP
+  Magnet["Magnet on sliding door"] -->|"Closes contact when aligned"| Reed["Normally open reed on fixed frame"]
+  Reed ---|"One lead · REED_GPIO with pull-up"| ESP
+  Reed ---|"Other lead · GND"| Ground["Shared ground"]
+  Ground --- ESP
+  ESP -->|"SPI2 · SCK 3, MOSI 45, MISO 46, CS 14, DC 47, RST 21"| TFT["ILI9341 TFT"]
 ~~~
+
+When the door closes, the magnet closes the reed contact and pulls the input low. When the door opens, the pull-up brings the input high.
 
 ## Install the ESP32 code
 
