@@ -1,6 +1,6 @@
 # Biggz Sentinel
 
-Biggz Sentinel is an ESP32-S3 monitor for a home lab. It watches for people entering the room, tracks whether the door is open, and monitors temperature and humidity around the equipment. Live readings appear on the built-in TFT and a browser dashboard. A computer running a Telegram bridge can forward alerts when the system is armed and answer a read-only `/status` request.
+Biggz Sentinel monitors activity and room conditions near home-lab equipment. An ESP32-S3 displays live presence, straight-ahead distance, temperature, humidity and door status on a TFT and a LAN dashboard. A computer running a Telegram bridge can send armed alerts to one Telegram chat and answer a read-only /status request.
 
 ## Architecture
 
