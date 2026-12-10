@@ -1,6 +1,6 @@
 # Biggz Sentinel
 
-Biggz Sentinel is an ESP32-S3 monitor for a home lab. It watches for people entering the room, tracks whether the door is open, and monitors temperature and humidity around the equipment. Live readings appear on the built-in TFT and a browser dashboard. A laptop running the Telegram bridge can forward alerts when the system is armed and answer a read-only `/status` request.
+Biggz Sentinel is an ESP32-S3 monitor for a home lab. It watches for people entering the room, tracks whether the door is open, and monitors temperature and humidity around the equipment. Live readings appear on the built-in TFT and a browser dashboard. A computer running a Telegram bridge can forward alerts when the system is armed and answer a read-only `/status` request.
 
 ## Architecture
 
@@ -11,7 +11,7 @@ Biggz Sentinel is an ESP32-S3 monitor for a home lab. It watches for people ente
 | Reed switch and magnet | Detect whether the door is open or closed. The prototype uses a 3D-printed sliding door. |
 | DHT11 | Monitors temperature and relative humidity around the equipment. The firmware flags temperatures at or above `HIGH_TEMP_F` and displays humidity so you can spot spikes. |
 
-The ESP32 hosts the dashboard on the local network and records events in flash. The laptop bridge polls the ESP32 over the LAN and connects to Telegram over HTTPS. Keep the ESP32 on the private LAN with no port forwarding. A phone can receive Telegram messages over cellular data while the laptop bridge is online.
+The ESP32 hosts the dashboard on the local network and records events in flash. The Telegram bridge polls the ESP32 over the LAN and connects to Telegram over HTTPS. Keep the ESP32 on the private LAN with no port forwarding. A phone can receive Telegram messages over cellular data while the Telegram bridge is online.
 
 ### Door status and Telegram alerts
 
@@ -21,12 +21,12 @@ flowchart TB
   ESP -->|"Door state"| TFT["On-device TFT"]
   ESP -->|"Door state over the LAN"| Dashboard["Browser dashboard"]
   ESP -->|"Append events"| Log["Flash log"]
-  ESP -->|"Alert events polled over the LAN"| Bridge["Laptop Python bridge"]
+  ESP -->|"Alert events polled over the LAN"| Bridge["Telegram bridge on a computer"]
   Bridge -->|"HTTPS"| API["Telegram Bot API"]
   API -->|"Door-open notification"| Phone["Telegram app"]
 ~~~
 
-The TFT and dashboard show door status whether Sentinel is armed or disarmed. Opening the door while armed can generate an alert. The laptop bridge polls `/api/events` and forwards new alerts to the configured Telegram chat.
+The TFT and dashboard show door status whether Sentinel is armed or disarmed. Opening the door while armed can generate an alert. The Telegram bridge polls `/api/events` and forwards new alerts to the configured Telegram chat.
 
 ## Hardware and wiring
 
