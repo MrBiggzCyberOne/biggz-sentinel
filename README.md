@@ -1,6 +1,6 @@
 # Biggz Sentinel
 
-Biggz Sentinel is a project for monitoring a home lab. It monitors activity and room conditions near home-lab equipment. An ESP32-S3 displays live presence, straight-ahead distance, temperature and humidity on a TFT and a LAN dashboard. A laptop bridge can send armed alerts to one Telegram chat and answer a read-only /status request.
+Biggz Sentinel is a project for monitoring a home lab. It monitors activity and room conditions near home-lab equipment. An ESP32-S3 displays live presence, straight-ahead distance, temperature, humidity and door status on a TFT and a LAN dashboard. A laptop bridge can send armed alerts to one Telegram chat and answer a read-only /status request.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ Reuse the tested bench wiring and power arrangements. Power the boards down befo
 | DHT11 data | GPIO 2, using the working P8 bridge on the bench shield |
 | ILI9341 TFT | SPI2 with SCK 3, MOSI 45, MISO 46, CS 14, DC 47 and reset 21. Use the same shield and TFT power as the display test. |
 | Ground | ESP32, sensor supply rails, sensors and TFT share ground. |
-| Optional normally-open reed | Leave disconnected for the first run. If verified, connect one side to ground and the other to an unused GPIO and set REED_GPIO. Mount the magnet so a closed door closes the switch. |
+| Normally open door reed switch | Connect one lead to GND and the other to the GPIO configured as `REED_GPIO` in `wifi_settings.py`. The switch mounts on the fixed frame and the magnet mounts on the sliding door. When the door closes, the magnet closes the switch. |
 
 A 5 V ECHO output requires level shifting before GPIO 7. The baseline uses the working 3.3 V spare.
 
@@ -71,7 +71,7 @@ Use the ESP32-S3 MicroPython firmware already working in Thonny. The firmware us
 
 ### Use the dashboard
 
-Arming starts a five-second countdown. A new radar detection while armed creates an alert. If radar is already occupied when the countdown ends, it alerts once then. Continuous presence produces one alert per detection. Acknowledge clears the alert indicator while leaving the system armed. Disarm prevents new alert events while sensing continues. The optional reed can trigger its own armed event.
+Arming starts a five-second countdown. A new radar detection while armed creates an alert. If radar is already occupied when the countdown ends, it alerts once then. Continuous presence produces one alert per detection. Acknowledge clears the alert indicator while leaving the system armed. Disarm prevents new alert events while sensing continues. Opening the monitored door while armed can trigger a door alert.
 
 The dashboard uses plain HTTP on the trusted LAN. Use a key unique to the device. The read-only JSON endpoints are /api/status and /api/events.
 
