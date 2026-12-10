@@ -1,19 +1,23 @@
 # Biggz Sentinel
 
-Biggz Sentinel is a project for monitoring a home lab. It monitors activity and room conditions near home-lab equipment. An ESP32-S3 displays live presence, straight-ahead distance, temperature, humidity and door status on a TFT and a LAN dashboard. A laptop bridge can send armed alerts to one Telegram chat and answer a read-only /status request.
+Biggz Sentinel is an ESP32-S3 monitor for a home lab. It watches for people entering the room, tracks whether the door is open, and monitors temperature and humidity around the equipment. Live readings appear on the built-in TFT and a browser dashboard. A laptop running the Telegram bridge can forward alerts when the system is armed and answer a read-only `/status` request.
 
 ## Architecture
 
-- The LD2410D provides presence. The HC-SR04 reports distance along its aim. Both readings are independent.
-- The ESP32 is a local HTTP server. A browser displays sensor data and offers arm, disarm and acknowledge controls.
-- The laptop polls the ESP32 on the LAN and makes outbound HTTPS requests to Telegram. The phone can use its cellular connection. Leave the ESP32 on the private LAN with no port forwarding.
-- The ESP32 appends sensor, network, and alert events to its own flash.
+| Component | What it monitors |
+|---|---|
+| LD2410D radar | Detects presence in the monitored area. |
+| HC-SR04 ultrasonic sensor | Measures distance from the returning echo. Changes in that distance help detect someone moving through the sensor's beam near the entry. |
+| Reed switch and magnet | Detect whether the door is open or closed. The prototype uses a 3D-printed sliding door. |
+| DHT11 | Monitors temperature and relative humidity around the equipment. The firmware flags temperatures at or above `HIGH_TEMP_F` and displays humidity so you can spot spikes. |
+
+The ESP32 hosts the dashboard on the local network and records events in flash. The laptop bridge polls the ESP32 over the LAN and connects to Telegram over HTTPS. Keep the ESP32 on the private LAN with no port forwarding. A phone can receive Telegram messages over cellular data while the laptop bridge is online.
 
 ### Door status and Telegram alerts
 
 ~~~mermaid
 flowchart TB
-  Reed["Sliding-door reed switch"] -->|"Open or closed"| ESP["ESP32-S3"]
+  Reed["Reed switch"] -->|"Open or closed"| ESP["ESP32-S3"]
   ESP -->|"Door state"| TFT["On-device TFT"]
   ESP -->|"Door state over the LAN"| Dashboard["Browser dashboard"]
   ESP -->|"Append events"| Log["Flash log"]
@@ -22,25 +26,25 @@ flowchart TB
   API -->|"Door-open notification"| Phone["Telegram app"]
 ~~~
 
-Door status updates in both modes. Opening the door while armed can generate a door alert. The laptop bridge polls `/api/events` to forward that alert to Telegram.
+The TFT and dashboard show door status whether Sentinel is armed or disarmed. Opening the door while armed can generate an alert. The laptop bridge polls `/api/events` and forwards new alerts to the configured Telegram chat.
 
 ## Hardware and wiring
 
-Reuse the tested bench wiring and power arrangements. Power the boards down before adding or switching leads.
+Power down the ESP32 and sensor supplies before changing any wiring.
 
 | Device signal | ESP32-S3 connection or power |
 |---|---|
-| LD2410D T2/OUT | GPIO 5 on the same common-ground setup used on the bench |
-| LD2410D VCC | Regulated 5 V for the tested radar module |
+| LD2410D T2/OUT | GPIO 5 |
+| LD2410D VCC | Regulated 5 V |
 | HC-SR04 TRIG | GPIO 6 |
-| HC-SR04 ECHO | GPIO 7, direct for the tested 3.3 V-compatible spare |
-| HC-SR04 VCC | Breadboard 3.3 V rail for the working spare |
-| DHT11 data | GPIO 2, using the working P8 bridge on the bench shield |
-| ILI9341 TFT | SPI2 with SCK 3, MOSI 45, MISO 46, CS 14, DC 47 and reset 21. Use the same shield and TFT power as the display test. |
-| Ground | ESP32, sensor supply rails, sensors and TFT share ground. |
-| Normally open door reed switch | Connect one lead to GND and the other to the GPIO configured as `REED_GPIO` in `wifi_settings.py`. The switch mounts on the fixed frame and the magnet mounts on the sliding door. When the door closes, the magnet closes the switch. |
+| HC-SR04 ECHO | GPIO 7. Use a direct connection with the tested 3.3 V-compatible sensor. |
+| HC-SR04 VCC | Breadboard 3.3 V rail for the tested sensor. |
+| DHT11 data | GPIO 2 through the P8 bridge on the bench shield. |
+| ILI9341 TFT | SPI2 with SCK 3, MOSI 45, MISO 46, CS 14, DC 47 and reset 21. Use the TFT power connection on the tested shield. |
+| Reed switch | Connect one lead to GND and the other to the input configured as `REED_GPIO` in `wifi_settings.py`. Mount the switch on the frame and the magnet on the sliding door. |
+| Ground | Connect the ESP32, sensor supplies, sensors and TFT to a shared ground. |
 
-A 5 V ECHO output requires level shifting before GPIO 7. The baseline uses the working 3.3 V spare.
+If your ultrasonic module outputs a 5 V ECHO signal, level-shift it before connecting it to GPIO 7.
 
 ### Wiring diagram
 
@@ -50,69 +54,88 @@ flowchart TB
   ESP -->|"TRIG · GPIO 6"| Ultrasonic["HC-SR04 ultrasonic (3.3 V)"]
   Ultrasonic -->|"ECHO · GPIO 7"| ESP
   Climate["DHT11 temperature and humidity"] -->|"DATA · GPIO 2 via P8"| ESP
-  Magnet["Magnet on sliding door"] -->|"Closes contact when aligned"| Reed["Normally open reed on fixed frame"]
+  Magnet["Magnet on sliding door"] -->|"Closes contact when aligned"| Reed["Reed switch on fixed frame"]
   Reed ---|"One lead · REED_GPIO with pull-up"| ESP
   Reed ---|"Other lead · GND"| Ground["Shared ground"]
   Ground --- ESP
   ESP -->|"SPI2 · SCK 3, MOSI 45, MISO 46, CS 14, DC 47, RST 21"| TFT["ILI9341 TFT"]
 ~~~
 
-When the door closes, the magnet closes the reed contact and pulls the input low. When the door opens, the pull-up brings the input high.
+When the door closes, the magnet closes the switch and pulls the input low. Opening the door moves the magnet away and the input's pull-up brings it high.
 
 ## Install the ESP32 code
 
-Use the ESP32-S3 MicroPython firmware already working in Thonny. The firmware uses standard ESP32 MicroPython modules.
+Use [Thonny](https://thonny.org/) with MicroPython firmware for the ESP32-S3.
 
-1. Plug the ESP32 directly into the laptop. In Thonny select **MicroPython (ESP32)** and the active COM port.
-2. In **View → Files**, find this project's esp32 folder in the computer pane and the device root in the lower pane. Upload sentinel_core.py, sentinel_display.py and sentinel_web.py to the device root. You can also open each file and select **File → Save as → MicroPython device**.
-3. Save a private copy of wifi_settings.example.py to the device root as wifi_settings.py. Enter your SSID, password and a unique local control key using ASCII letters and digits. If the device already has wifi_settings.py, keep the working SSID and PASSWORD and add CONTROL_KEY. A blank key makes the dashboard read-only. The TFT and sensors can operate offline.
-4. Open esp32/main.py on the computer and press F5. Watch for **Dashboard: http://...**. Open that address on the same network. Verify the hardware responds before installing automatic startup.
-5. Back up the old startup file if present. Save the supplied main.py to the ESP32 root as main.py. Reboot. Biggz Sentinel starts disarmed.
+1. Connect the ESP32 over USB. In Thonny, select **MicroPython (ESP32)** and the board's serial port.
+2. Open **View → Files**. Copy `esp32/sentinel_core.py`, `esp32/sentinel_display.py` and `esp32/sentinel_web.py` to the root of the device. You can also open each file and use **File → Save as → MicroPython device**.
+3. Copy `esp32/wifi_settings.example.py` to the device as `wifi_settings.py`, or update the copy already on the board. Set `SSID` and `PASSWORD` for the LAN, choose a unique `CONTROL_KEY` using ASCII letters and digits, and set `REED_GPIO` to the GPIO wired to the reed switch. Use `HIGH_TEMP_F` to set the high-temperature threshold in Fahrenheit. A blank control key leaves the dashboard read-only. The TFT and sensors can run without Wi-Fi.
+4. Open `esp32/main.py` in Thonny and press **F5**. Open the dashboard address printed in the shell from a browser on the same network. Check the sensor readings and open and close the door to verify both states.
+5. Back up any existing startup file. Save `esp32/main.py` to the root of the device as `main.py` and reboot. Biggz Sentinel starts disarmed.
 
 ### Use the dashboard
 
-Arming starts a five-second countdown. A new radar detection while armed creates an alert. If radar is already occupied when the countdown ends, it alerts once then. Continuous presence produces one alert per detection. Acknowledge clears the alert indicator while leaving the system armed. Disarm prevents new alert events while sensing continues. Opening the monitored door while armed can trigger a door alert.
+Enter the control key to use these controls.
 
-The dashboard uses plain HTTP on the trusted LAN. Use a key unique to the device. The read-only JSON endpoints are /api/status and /api/events.
+| Control | What it does |
+|---|---|
+| **Arm** | Starts a five-second countdown. Once armed, a new radar detection or door opening can trigger an alert. If presence is already detected or the door is open when the countdown ends, the system can alert immediately. |
+| **Acknowledge** | Clears the current alert indicator and leaves the arm state unchanged. |
+| **Disarm** | Clears the alert indicator and stops new armed alerts. Sensor readings continue to update. |
+
+A continuous radar detection produces one alert until the area clears and presence is detected again. Ultrasonic readings provide additional visibility into movement. Automatic presence alerts use the radar.
+
+The dashboard uses HTTP on the local network. Its read-only JSON endpoints are `/api/status` and `/api/events`.
 
 ## Run the Telegram bridge
 
-Use the laptop's Python 3. The bridge uses the standard library. Run these commands from the project folder using your available Python command (python or py).
+The bridge requires Python 3 on a computer on the same LAN as the ESP32. The commands below run from the repository root. Use `py` if that is your Python launcher.
 
-1. Use the Telegram bot you set aside for this project or create one through @BotFather. Send /start in a private chat with the bot. Keep its token private.
-2. If you need the chat ID, run this command and enter the bot token at its hidden prompt. It shows private chat IDs with pending messages on the bot. Use one bridge or webhook for this bot.
+1. Create a bot through `@BotFather` or use a bot you already have for Sentinel. Open a private chat with the bot and send `/start`.
+2. If you need the chat ID, run the command below and enter your token at the hidden prompt. It lists private chats with pending updates. Run only one bridge or webhook for this bot.
 
 ~~~powershell
 python host/telegram_bridge.py --discover-chat
 ~~~
 
-3. Replace the example IP with the address printed in Thonny. Check the bot login and ESP32 endpoints without sending a Telegram message.
+3. Replace the example address with the ESP32 address shown in Thonny. Use `--check` to verify bot credentials and access to the ESP32 endpoints.
 
 ~~~powershell
 python host/telegram_bridge.py --device http://192.168.1.50 --check
 ~~~
 
-4. Start the bridge, entering the token and chat ID when prompted. The optional environment variables are SENTINEL_BOT_TOKEN and SENTINEL_CHAT_ID.
+4. Start the bridge and enter the bot token and chat ID when prompted. You can also supply them through `SENTINEL_BOT_TOKEN` and `SENTINEL_CHAT_ID`.
 
 ~~~powershell
 python host/telegram_bridge.py --device http://192.168.1.50
 ~~~
 
-5. Leave the bridge running before you arm. Walk into range once and check for an alert. Turn off Wi-Fi on the phone and send /status. The bridge responds to that command only from your configured private chat.
-6. Ctrl+C stops the bridge. The ESP32 continues local sensing and logging. A fresh bridge starts with the current event sequence and forwards future alerts. During a connection interruption it can retry events retained in the ESP32's recent-event list.
+5. With the bridge running, arm Sentinel and trigger a radar or door alert. Check the configured Telegram chat. Send `/status` to test the read-only status reply. To test from outside the LAN, turn off Wi-Fi on the phone and use cellular data.
+6. Press **Ctrl+C** to stop the bridge. The ESP32 continues sensing and logging. A fresh bridge starts at the current event sequence and forwards future alerts. During a temporary connection interruption, a running bridge can retry events still held in the ESP32's recent-alert list.
 
 ## Flash logs and recovery
 
-The device appends JSON lines to sentinel.log. A record has a boot ID, sequence number, ESP32 tick timestamp, level and event code. At 24 KiB the file rolls to sentinel.log.1. Two generations are retained. Sensor and network health changes are logged on transitions to keep flash usage bounded.
+Sentinel appends one JSON record per event to `sentinel.log`. Each record includes a boot ID, sequence number, millisecond tick count, level and event code. When the file reaches the 24 KiB limit, it rolls over to `sentinel.log.1`. The device retains the current log and one rotated copy. Sensor and network health events are recorded when the state changes.
 
-Stop the program with **Ctrl+C** in Thonny and inspect the tail:
+To inspect recent entries, stop the program in Thonny with **Ctrl+C** and run this in the shell.
 
 ~~~python
 print(open("sentinel.log").read()[-1800:])
 ~~~
 
-Reboot, stop the new run, and look for an earlier boot ID alongside the new boot record. Resume with a reset. A missed echo displays **NO ECHO** while the other sensors continue. Bring the plate back to see distance recover. If Wi-Fi drops, local sensing continues and the dashboard comes back after reconnection.
+Reset the ESP32 to resume monitoring. An earlier boot ID alongside the new boot record shows that logs survived restart.
 
-## Files for Git
+| Symptom | What to check |
+|---|---|
+| **NO ECHO** | Place a target in front of the HC-SR04 and confirm a distance reading returns. Check the trigger and echo wiring if the reading stays unavailable. The other sensors continue running. |
+| Door state fails to change | Confirm `REED_GPIO` matches the wired input, the other lead goes to ground, and the magnet lines up with the switch when the door is closed. |
+| Dashboard unavailable | Check the ESP32's current LAN address and the browser's network connection. Local sensing continues if Wi-Fi drops. |
+| Telegram alerts stop | Confirm the bridge is running, then use `--check` to verify the bot and ESP32 connection. |
 
-Commit the esp32 and host folders, README.md, START_HERE.md, and .gitignore. The Wi-Fi example in the esp32 folder has blank credentials. Keep the private wifi_settings.py, Telegram token, logs and unrelated board backups outside the commit.
+## Repository files
+
+- `esp32/` contains the MicroPython firmware and the settings template.
+- `host/` contains the Python Telegram bridge.
+- [`START_HERE.md`](START_HERE.md) has a quick setup and verification checklist.
+
+Keep your local `wifi_settings.py`, Telegram credentials, logs and device backups out of Git.
