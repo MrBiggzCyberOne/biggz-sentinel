@@ -1,6 +1,6 @@
 # Biggz Sentinel
 
-Biggz Sentinel monitors activity and room conditions near home-lab equipment. An ESP32-S3 displays live presence, straight-ahead distance, temperature, humidity and door status on a TFT and a LAN dashboard. A computer running a Telegram bridge can send armed alerts to one Telegram chat and answer a read-only /status request.
+Biggz Sentinel monitors activity and room conditions near home-lab equipment. An ESP32-S3 displays live presence, straight-ahead distance, temperature, humidity and door status on a TFT and a LAN dashboard. A computer running a Telegram bridge can send armed alerts to yout personal Telegram chat and answer a read-only /status request and more witha bot you create.
 
 ## Architecture
 
